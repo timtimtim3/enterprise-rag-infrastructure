@@ -43,20 +43,20 @@ async def get_user_by_user_id(db: AsyncSession, user_id: str) -> User | None:
     return result.scalar_one_or_none()
 
 
-async def get_session_by_id(db: AsyncSession, session_id: str) -> Session | None:
+async def get_session_by_hash(db: AsyncSession, token_hash: str) -> Session | None:
     result = await db.execute(
-        select(Session).options(selectinload(Session.user)).where(Session.session_id == session_id)
+        select(Session).options(selectinload(Session.user)).where(Session.session_token_hash == token_hash)
     )
     return result.scalar_one_or_none()
 
 
-async def create_session(db: AsyncSession, session_id: str, user_fk: int) -> Session:
+async def create_session(db: AsyncSession, token_hash: str, user_fk: int) -> Session:
     expires_at = datetime.now(timezone.utc) + timedelta(
         seconds=SESSION_EXPIRE_SECONDS
     )
 
     session = Session(
-        session_id=session_id,
+        session_token_hash=token_hash,
         user_fk=user_fk,
         expires_at=expires_at,
     )
@@ -73,9 +73,9 @@ async def create_session(db: AsyncSession, session_id: str, user_fk: int) -> Ses
     return session
 
 
-async def delete_session_by_id(db: AsyncSession, session_id: str) -> bool:
+async def delete_session_by_hash(db: AsyncSession, token_hash: str) -> bool:
     result = await db.execute(
-        select(Session).where(Session.session_id == session_id)
+        select(Session).where(Session.session_token_hash == token_hash)
     )
     session = result.scalar_one_or_none()
 

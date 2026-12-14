@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 from app.core.config import JWT_ALGORITHM, JWT_SECRET_KEY
 from app.core.redis import get_redis
-from app.core.security import hash_refresh_token, verify_access_token
+from app.core.security import hash_token, verify_access_token
 from app.db.session import get_db
-from app.db.crud.auth import get_refresh_token_by_hash, get_session_by_id, delete_session, get_user_by_user_id
+from app.db.crud.auth import get_refresh_token_by_hash, get_session_by_hash, delete_session, get_user_by_user_id
 
 if TYPE_CHECKING:
     from app.db.models import User
@@ -27,9 +27,10 @@ async def get_current_user(
     if not session_id:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
-    session = await get_session_by_id(
+    session_token_hash = hash_token(session_id)
+    session = await get_session_by_hash(
         db,
-        session_id,
+        session_token_hash,
     )
 
     if not session:
@@ -75,7 +76,7 @@ async def get_current_user_refresh(
     if not refresh_token:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
-    refresh_token_hash = hash_refresh_token(refresh_token)
+    refresh_token_hash = hash_token(refresh_token)
     refresh_token_db = await get_refresh_token_by_hash(db, refresh_token_hash)
     
     if not refresh_token_db:

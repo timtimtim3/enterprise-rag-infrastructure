@@ -18,11 +18,11 @@ def verify_password(password: str, password_hash: str) -> bool:
     return password_hasher.verify(password, password_hash)
 
 
-def gen_refresh_token():
-    return secrets.token_urlsafe(64)
+def gen_token(random_bytes: int = 64):
+    return secrets.token_urlsafe(random_bytes)
 
 
-def hash_refresh_token(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 

@@ -13,8 +13,8 @@ from app.api.dependencies.auth import get_current_user, get_current_user_jwt, ge
 from app.core.redis import get_redis
 from app.db.session import get_db
 from app.api.schemas.auth import LoginJWTResponse, RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserInfo
-from app.db.crud.auth import create_refresh_token, create_user, delete_session_by_id, get_user_by_email, get_user_by_username, create_session, revoke_refresh_token_by_hash
-from app.core.security import create_access_token, gen_refresh_token, hash_password, hash_refresh_token, verify_access_token, verify_password
+from app.db.crud.auth import create_refresh_token, create_user, delete_session_by_hash, get_user_by_email, get_user_by_username, create_session, revoke_refresh_token_by_hash
+from app.core.security import create_access_token, gen_token, hash_password, hash_token, verify_access_token, verify_password
 from app.core.config import (
     ACCESS_TOKEN_EXPIRE_SECONDS,
     COOKIE_SECURE,
@@ -69,8 +69,9 @@ async def sign_in(response: Response, login_request: LoginRequest, db: AsyncSess
             detail="Invalid username or password",
         )
     
-    session_id = str(uuid.uuid4())
-    await create_session(db, session_id, existing_user.id)
+    session_id = gen_token(random_bytes=32)
+    session_token_hash = hash_token(session_id)
+    await create_session(db, session_token_hash, existing_user.id)
     response.set_cookie(
         key="session_id",
         value=session_id,
@@ -99,8 +100,9 @@ async def sign_out(
     user: User = Depends(get_current_user)
 ) -> None:
     session_id = request.cookies.get("session_id")
+    session_token_hash = hash_token(session_id)
     if session_id is not None:
-        await delete_session_by_id(db, session_id)
+        await delete_session_by_hash(db, session_token_hash)
 
     response.delete_cookie(
         key="session_id",
@@ -131,8 +133,8 @@ async def sign_in_jwt(response: Response, login_request: LoginRequest, db: Async
             detail="Invalid username or password",
         )
     
-    refresh_token = gen_refresh_token()
-    refresh_token_hash = hash_refresh_token(refresh_token)
+    refresh_token = gen_token()
+    refresh_token_hash = hash_token(refresh_token)
     refresh_token_id = str(uuid.uuid4())
     await create_refresh_token(db, refresh_token_id, refresh_token_hash, existing_user.id)
 
@@ -177,7 +179,7 @@ async def sign_out_jwt(
     # Revoke refresh token in db if exists
     refresh_token = request.cookies.get("refresh_token")
     if refresh_token is not None:
-        refresh_token_hash = hash_refresh_token(refresh_token)
+        refresh_token_hash = hash_token(refresh_token)
         await revoke_refresh_token_by_hash(db, refresh_token_hash)
 
     # Revoke access token by storing in Redis with ttl if passed and valid access token

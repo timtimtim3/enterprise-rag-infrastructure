@@ -1,6 +1,7 @@
 import pytest
 
-from app.db.crud.auth import get_session_by_id, get_user_by_email
+from app.core.security import hash_token
+from app.db.crud.auth import get_session_by_hash, get_user_by_email
 
 
 @pytest.mark.asyncio
@@ -100,7 +101,8 @@ async def test_signin_creates_session(client, db_session, register_payload):
     session_cookie = response.cookies.get("session_id")
     assert session_cookie is not None
 
-    session = await get_session_by_id(db_session, session_cookie)
+    session_token_hash = hash_token(session_cookie)
+    session = await get_session_by_hash(db_session, session_token_hash)
     assert session is not None
     assert session.user_fk == user.id
 
@@ -163,7 +165,8 @@ async def test_signout_deletes_session_and_auth_returns_401(session_authenticate
 
     assert session_authenticated_client.cookies.get("session_id") is None
 
-    session = await get_session_by_id(db_session, session_id)
+    session_token_hash = hash_token(session_id)
+    session = await get_session_by_hash(db_session, session_token_hash)
     assert session is None
 
     response = await session_authenticated_client.get('/auth/me')

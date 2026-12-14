@@ -1,6 +1,6 @@
 import pytest
 
-from app.core.security import hash_refresh_token, verify_access_token
+from app.core.security import hash_token, verify_access_token
 from app.core.config import JWT_SECRET_KEY, JWT_ALGORITHM
 from app.db.crud.auth import get_refresh_token_by_hash, get_user_by_email
 
@@ -36,7 +36,7 @@ async def test_signin_jwt_creates_refresh_token_and_returns_access_token(client,
     refresh_token = response.cookies.get("refresh_token")
     assert refresh_token is not None
 
-    refresh_token_hash = hash_refresh_token(refresh_token)
+    refresh_token_hash = hash_token(refresh_token)
     refresh_token_db = await get_refresh_token_by_hash(db_session, refresh_token_hash)
 
     assert refresh_token_db is not None
@@ -125,7 +125,7 @@ async def test_refresh_requires_refresh_token(client):
 async def test_signout_revokes_refresh_token_and_refresh_returns_401(jwt_authenticated_client, db_session):
     refresh_token = jwt_authenticated_client.cookies.get("refresh_token")
     assert refresh_token is not None
-    refresh_token_hash = hash_refresh_token(refresh_token)
+    refresh_token_hash = hash_token(refresh_token)
 
     response = await jwt_authenticated_client.post('/auth/signout-jwt')
     assert response.status_code == 204
