@@ -6,18 +6,15 @@ import {
   type ReactNode,
 } from "react";
 import { authApi } from "../api/auth";
-import type { LoginJWTResponse } from "../types/api";
+import type { components } from "../api/generated/schema";
 import { useQueryClient } from "@tanstack/react-query";
-import { initializeAuth, setAccessToken } from "../api/client";
 
-interface AuthUser {
-  user_id: string;
-  username: string;
-}
+type AuthUser = components["schemas"]["UserInfo"];
+type LoginResponse = components["schemas"]["LoginResponse"];
 
 interface AuthContextValue {
   user: AuthUser | null;
-  login: (response: LoginJWTResponse) => void;
+  login: (response: LoginResponse) => void;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -30,52 +27,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const queryClient = useQueryClient();
 
+  // Restore session on application startup
   useEffect(() => {
+    let cancelled = false;
+
     async function bootstrapAuth() {
       try {
-        const restored = await initializeAuth();
+        const info = await authApi.me();
 
-        if (!restored) {
-          setUser(null);
-          return;
+        if (!cancelled) {
+          setUser({
+            user_id: info.user_id,
+            username: info.username,
+          });
         }
-
-        const info = await authApi.meJwt();
-        setUser({
-          user_id: info.user_id,
-          username: info.username,
-        });
       } catch {
-        setAccessToken(null);
-        setUser(null);
+        if (!cancelled) {
+          setUser(null);
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       }
     }
 
     bootstrapAuth();
-  }, []); 
 
-  const login = useCallback((response: LoginJWTResponse) => {
-    setAccessToken(response.access_token);
-    setUser({ user_id: response.user_id, username: response.username });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const logout = useCallback(async () => {
-    try {
-      await authApi.signOutJwt();
-    } catch {
-      // ignore
-    } finally {
-      setAccessToken(null);
+  // Login: backend already sets the HttpOnly cookie
+  const login = useCallback(
+    (response: LoginResponse) => {
       queryClient.clear();
-      setUser(null);
-    }
+
+      setUser({
+        user_id: response.user_id,
+        username: response.username,
+      });
+    },
+    [queryClient]
+  );
+
+  // Logout: revoke session and clear frontend state
+  const logout = useCallback(async () => {
+    await authApi.signOut();
+
+    queryClient.clear();
+    setUser(null);
   }, [queryClient]);
 
   return (
     <AuthContext.Provider
-      value={{ user, login, logout, isAuthenticated: user !== null, isLoading }}
+      value={{
+        user,
+        login,
+        logout,
+        isAuthenticated: user !== null,
+        isLoading,
+      }}
     >
       {children}
     </AuthContext.Provider>
