@@ -52,12 +52,19 @@ async def main() -> None:
     ingestion_file = INGESTION_STATE_PATH / f"ingestion-state_{provider_model_name_identifier}.json"
     qdrant_collection_name = name_qdrant_collection(COLLECTION_NAME_PREFIX, EMBEDDING_PROVIDER, embedding_provider.model_name)
 
+    print(f"Data directory: {DATA_DIR_PATH.resolve()}")
+    print(f"Data directory exists: {DATA_DIR_PATH.exists()}")
+    print(f"Extensions: {DOC_EXTENSIONS}")
+    print(f"Ingestion state: {ingestion_file}")
+    print(f"Qdrant collection: {qdrant_collection_name}")
+
     try:
         # Init qdrant_client here when the collection already exists and we need it to re-embed / re-store / update meta
         # early for when content has changed 
         qdrant_client = await init_qdrant(qdrant_collection_name)
-    except Exception:
+    except Exception as exc:
         # If collection doesn't exist yet, we assume we don't call qdrant_client yet since we don't have an ingestion_state yet
+        print(f"Initial Qdrant initialization failed: {exc!r}")
         qdrant_client = None
 
     # Read ingestion state
@@ -72,6 +79,9 @@ async def main() -> None:
 
     # Decide which docs to ingest
     files = [path for path in DATA_DIR_PATH.rglob("*") if path.is_file() and path.suffix in DOC_EXTENSIONS]
+    print(f"Existing ingestion records: {len(ingestion_state)}")
+    print(f"Found {len(files)} documents")
+
     metadata, docs = [], []
     norm_docs_hashes, meta_hashes = [], []
     for path in files:
